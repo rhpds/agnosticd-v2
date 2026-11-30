@@ -1,0 +1,27 @@
+= Passthrough user data during destroy
+
+`agnosticd_passthrough_user_data` is published during runtime initialization,
+including destroy. The user-info action writes it to the action-specific
+`destroy-user-data.yaml` file. The completion callback sends that file's contents
+as `data`, and output-directory archives include it.
+
+To preserve existing callback and artifact behavior,
+`agnosticd_passthrough_user_data_on_destroy` defaults to `true`.
+For configurations whose passthrough data is only useful during provisioning and
+may reference credentials that no longer exist during teardown, explicitly set:
+
+[source,yaml]
+----
+agnosticd_passthrough_user_data_on_destroy: false
+----
+
+Set this as a configuration-wide variable or destroy-job extra variable so it
+applies to every inventory host. The action is read from localhost, where the
+destroy entry point initializes it. The opt-out is checked before evaluating
+passthrough data. Provision and other actions retain their existing behavior,
+including errors for invalid passthrough expressions.
+
+This setting skips only the initialization-time passthrough publication. It does
+not disable user-info calls made by teardown workloads, callbacks, or archives,
+and it does not erase previously saved data. It also does not change the existing
+workload destroyer's handling of unreachable cluster APIs.
