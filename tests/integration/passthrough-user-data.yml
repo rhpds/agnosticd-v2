@@ -1,0 +1,51 @@
+---
+# Run with the agnosticd.core collection installed:
+# ansible-playbook -i localhost,other-host, -c local tests/integration/passthrough-user-data.yml
+# Provision success: -e test_action=provision -e '{"test_maas_sandbox":{"credentials":[{"virtual_key":"test-only"}]}}'
+# Provision must fail with missing credentials: -e test_action=provision
+- name: Set lifecycle action on localhost as destroy.yml does
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+  - name: Set action for the test
+    ansible.builtin.set_fact:
+      ACTION: "{{ test_action | default('destroy') }}"
+
+  - name: Create isolated output directory
+    ansible.builtin.tempfile:
+      state: directory
+      prefix: passthrough-test-
+    register: test_output
+
+  - name: Set output directory
+    ansible.builtin.set_fact:
+      output_dir: "{{ test_output.path }}"
+
+- name: Exercise actual variable loading with sandbox-derived passthrough data
+  ansible.builtin.import_playbook: ../../ansible/include_vars.yml
+  vars:
+    cloud_provider: test-no-provider
+    config: test-no-config
+    maas_sandbox: "{{ test_maas_sandbox | default({}) }}"
+    agnosticd_passthrough_user_data:
+      litellm_virtual_key: "{{ maas_sandbox.credentials[0].virtual_key }}"
+
+- name: Remove isolated test output
+  hosts: localhost
+  gather_facts: false
+  tasks:
+  - name: Check whether passthrough data was published
+    ansible.builtin.stat:
+      path: "{{ test_output.path }}/{{ ACTION }}-user-data.yaml"
+    register: published_data
+
+  - name: Verify destroy skips publishing and provision preserves it
+    ansible.builtin.assert:
+      that:
+      - published_data.stat.exists == (ACTION != 'destroy')
+
+  - name: Remove output directory
+    ansible.builtin.file:
+      path: "{{ test_output.path }}"
+      state: absent

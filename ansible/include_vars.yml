@@ -35,6 +35,8 @@
   - name: Set passthrough user data
     delegate_to: localhost
     when:
+    # Destroy must not resolve provisioning data after sandbox credentials expire.
+    - (hostvars.localhost.ACTION | default('provision')) != 'destroy'
     - agnosticd_passthrough_user_data is defined
     - agnosticd_passthrough_user_data | length > 0
     agnosticd.core.agnosticd_user_info:
