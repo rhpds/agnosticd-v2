@@ -35,10 +35,8 @@
   - name: Set passthrough user data
     delegate_to: localhost
     when:
-    # Check the opt-out before resolving data that may reference expired credentials.
-    - >-
-      (hostvars.localhost.ACTION | default('provision')) != 'destroy' or
-      (agnosticd_passthrough_user_data_on_destroy | default(true) | bool)
+    # Teardown uses saved provision data; sandbox credentials may no longer exist.
+    - (hostvars.localhost.ACTION | default('provision')) != 'destroy'
     - agnosticd_passthrough_user_data is defined
     - agnosticd_passthrough_user_data | length > 0
     agnosticd.core.agnosticd_user_info:
