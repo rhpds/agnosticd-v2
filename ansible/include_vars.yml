@@ -35,6 +35,8 @@
   - name: Set passthrough user data
     delegate_to: localhost
     when:
+    # Teardown uses saved provision data; sandbox credentials may no longer exist.
+    - (hostvars.localhost.ACTION | default('provision')) != 'destroy'
     - agnosticd_passthrough_user_data is defined
     - agnosticd_passthrough_user_data | length > 0
     agnosticd.core.agnosticd_user_info:
