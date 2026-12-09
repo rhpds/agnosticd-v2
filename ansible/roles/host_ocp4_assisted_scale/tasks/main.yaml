@@ -64,16 +64,23 @@
   - name: Get a list of clusters
     rhpds.assisted_installer.list_clusters:
       offline_token: "{{ ai_offline_token }}"
-      owner: true
     register: r_list_clusters
 
-  - name: Filter the created clusters
+  - name: Find the installed cluster by name
     ansible.builtin.set_fact:
-      cluster: "{{ item }}"
-    when: item.name == cluster_name and item.status == "installed"
-    loop: "{{ r_list_clusters.result }}"
-    loop_control:
-      label: "{{ item.name }}"
+      cluster: >-
+        {{ r_list_clusters.result
+           | selectattr('name', 'equalto', cluster_name)
+           | selectattr('status', 'equalto', 'installed')
+           | list | last | default({}) }}
+
+  - name: Verify the installed cluster was found
+    ansible.builtin.assert:
+      that:
+      - cluster | length > 0
+      fail_msg: >-
+        No installed cluster named '{{ cluster_name }}' was found in Assisted Installer.
+        Verify that the record is visible to the configured account and has status 'installed'.
 
   - name: Import cluster
     rhpds.assisted_installer.import_cluster:
