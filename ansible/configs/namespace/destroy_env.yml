@@ -29,20 +29,34 @@
       timeout: 10
     register: _cluster_check
     failed_when: false
+    # A live cluster answers on the first try; a decommissioned one never
+    # will. Retrying keeps a transient resolver blip from being read as
+    # "CLUSTER IS GONE" and skipping a teardown that still has work to do.
+    retries: 3
+    delay: 5
+    until: (_cluster_check.status | default(-1) | int) >= 200
 
-  - name: Set cluster reachable flag
+  - name: Set cluster unreachable flag
     ansible.builtin.set_fact:
+      # Anything below 200 means we never got an HTTP response at all: DNS
+      # failure, timeout, refused connection or TLS failure. Do not match the
+      # libc error text. ansible.builtin.uri reports "<urlopen error [Errno
+      # -2] Name or service not known>" on one resolver and "<urlopen error
+      # [Errno 8] nodename nor servname provided, or not known>" on another,
+      # and the old single-string match evaluated False for both, so the
+      # workload loop ran against a cluster that no longer existed and every
+      # role failed with NameResolutionError.
       _cluster_unreachable: >-
         {{ _cluster_check is defined
            and _cluster_check is not skipped
-           and (_cluster_check.status | default(-1) | int) == -1
-           and 'Name or service not known' in (_cluster_check.msg | default('')) }}
+           and ((_cluster_check.status | default(-1) | int) < 200) }}
 
-  - name: Skip destroy - cluster DNS does not resolve (NXDOMAIN)
+  - name: Skip destroy - cluster API is unreachable
     when: _cluster_unreachable | bool
     ansible.builtin.debug:
       msg: >-
-        Cluster API {{ _cluster_api_hostname }} does not resolve (NXDOMAIN).
+        Cluster API {{ _cluster_api_hostname }} is unreachable
+        ({{ _cluster_check.msg | default('no detail returned') }}).
         The cluster has been decommissioned and all tenant resources are gone.
         Skipping workload removal.
 
