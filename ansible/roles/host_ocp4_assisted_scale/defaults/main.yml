@@ -8,6 +8,8 @@ ai_offline_token: "{{ ocp4_ai_offline_token }}"
 ai_cluster_name: "{{ guid }}"
 ai_ocp_namespace: "{{ sandbox_openshift_namespace | default(env_type + '-' + guid) }}"
 ai_cluster_iso_type: minimal-iso
+# Storage for both the imported discovery ISO and each VM's CD-ROM clone.
+ai_discovery_iso_storage_size: 1Gi
 ai_network_prefix: "10.10.10"
 ai_workers_macs: []
 ai_workers_macs2: []

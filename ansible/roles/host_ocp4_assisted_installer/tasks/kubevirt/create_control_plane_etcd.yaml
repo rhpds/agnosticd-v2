@@ -115,7 +115,7 @@
           storage:
             resources:
               requests:
-                storage: 1Gi
+                storage: "{{ ai_discovery_iso_storage_size }}"
       - metadata:
           name: "{{ vmname }}"
         spec:
