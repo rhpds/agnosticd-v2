@@ -11,6 +11,7 @@
   delay: 30
   until: r_oc_login.rc == 0
   changed_when: false
+  no_log: true
 
 - name: Create .kube directory
   ansible.builtin.file:

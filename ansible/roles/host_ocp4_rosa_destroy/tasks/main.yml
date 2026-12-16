@@ -1,21 +1,65 @@
 ---
-- name: Login to ROSA
-  ansible.builtin.command: >-
-    {{ rosa_binary_path }}/rosa login --token {{ rosa_token }}
+- name: Check for HCP Terraform state
+  ansible.builtin.stat:
+    path: "{{ output_dir }}/terraform-hcp/hcp/terraform.tfstate"
+  register: r_rosa_tf_state
 
-- name: Get list of ROSA clusters
-  ansible.builtin.command: >-
-    {{ rosa_binary_path }}/rosa list clusters --output json
-  register: r_rosa_list
-  changed_when: false
+- name: Destroy the HCP Terraform state
+  when: r_rosa_tf_state.stat.exists
+  ansible.builtin.include_tasks: destroy_hcp.yml
 
-- name: Print number of clusters to destroy
-  ansible.builtin.debug:
-    msg: "Found {{ r_rosa_list.stdout | from_json | length }} cluster(s) to destroy"
+- name: Destroy a ROSA CLI cluster for this environment
+  when: not r_rosa_tf_state.stat.exists
+  block:
+  - name: Locate the ROSA CLI
+    ansible.builtin.shell: command -v rosa
+    args:
+      executable: /bin/bash
+    register: r_rosa_which
+    changed_when: false
+    failed_when: false
 
-- name: Destroy each ROSA cluster
-  ansible.builtin.include_tasks: destroy_cluster.yml
-  loop: "{{ r_rosa_list.stdout | from_json }}"
+  - name: Install the ROSA CLI on the provisioner
+    when: r_rosa_which.rc != 0
+    ansible.builtin.shell: |
+      set -euo pipefail
+      mkdir -p "{{ output_dir }}/bin"
+      curl -fsSL -o "{{ output_dir }}/bin/rosa-linux.tar.gz" "{{ rosa_installer_url }}"
+      tar -xzf "{{ output_dir }}/bin/rosa-linux.tar.gz" -C "{{ output_dir }}/bin"
+      chmod 755 "{{ output_dir }}/bin/rosa"
+    args:
+      executable: /bin/bash
 
-- name: Destroy Terraform VPC resources
-  ansible.builtin.include_tasks: destroy_terraform.yml
+  - name: Set the ROSA CLI path
+    ansible.builtin.set_fact:
+      rosa_binary_path: "{{ (r_rosa_which.stdout | dirname) if r_rosa_which.rc == 0 else (output_dir + '/bin') }}"
+
+  - name: Login to ROSA
+    ansible.builtin.command: >-
+      {{ rosa_binary_path }}/rosa login --token {{ rosa_token }}
+
+  - name: Get list of ROSA clusters
+    ansible.builtin.command: >-
+      {{ rosa_binary_path }}/rosa list clusters --output json
+    register: r_rosa_list
+    changed_when: false
+
+  - name: Select this environment's cluster
+    ansible.builtin.set_fact:
+      _rosa_clusters_for_env: >-
+        {{
+          r_rosa_list.stdout | from_json
+          | selectattr('name', 'equalto', rosa_cluster_name)
+          | list
+        }}
+
+  - name: Print number of clusters to destroy
+    ansible.builtin.debug:
+      msg: "Found {{ _rosa_clusters_for_env | length }} cluster(s) to destroy for {{ rosa_cluster_name }}"
+
+  - name: Destroy this environment's ROSA cluster
+    ansible.builtin.include_tasks: destroy_cluster.yml
+    loop: "{{ _rosa_clusters_for_env }}"
+
+  - name: Destroy the legacy VPC Terraform state
+    ansible.builtin.include_tasks: destroy_terraform.yml

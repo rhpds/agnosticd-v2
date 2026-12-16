@@ -4,39 +4,39 @@
     path: "{{ output_dir }}/terraform-vpc.tar.gz"
   register: r_terraform_archive
 
-- name: Destroy Terraform VPC resources
+- name: Destroy legacy Terraform VPC resources
   when: r_terraform_archive.stat.exists
   block:
-  - name: Install Terraform
-    ansible.builtin.unarchive:
-      src: "{{ rosa_terraform_url }}"
-      remote_src: true
-      dest: /tmp
-      mode: u=rwx,go=rx
+  - name: Ensure Terraform is available on the provisioner
+    ansible.builtin.include_role:
+      name: host_ocp4_rosa_install
+      tasks_from: install_terraform.yml
 
   - name: Restore terraform-vpc directory from output dir
-    ansible.builtin.unarchive:
-      src: "{{ output_dir }}/terraform-vpc.tar.gz"
-      dest: /tmp/
-      extra_opts:
-      - --no-same-owner
+    ansible.builtin.command:
+      cmd: tar -xzf {{ output_dir }}/terraform-vpc.tar.gz -C /tmp
+      creates: /tmp/terraform-vpc/main.tf
 
-  - name: Run Terraform destroy
+  - name: Initialize the legacy Terraform providers
+    ansible.builtin.command:
+      cmd: "{{ _terraform_bin }} init -input=false"
+      chdir: /tmp/terraform-vpc
+
+  - name: Run legacy Terraform destroy
     ansible.builtin.command:
       cmd: >-
-        /tmp/terraform destroy
+        {{ _terraform_bin }} destroy
         -var region={{ aws_region }}
         -var cluster_name={{ rosa_cluster_name }}
         -auto-approve
-      chdir: /tmp/terraform-vpc/
-    ignore_errors: true
+      chdir: /tmp/terraform-vpc
     register: r_terraform_destroy
 
   - name: Print Terraform destroy output
     ansible.builtin.debug:
-      var: r_terraform_destroy
+      msg: "{{ r_terraform_destroy.stdout_lines | default([]) }}"
 
-- name: Skip Terraform destroy (no archive found)
+- name: Skip legacy Terraform destroy when no archive exists
   when: not r_terraform_archive.stat.exists
   ansible.builtin.debug:
-    msg: "No terraform-vpc.tar.gz found in output_dir, skipping Terraform destroy"
+    msg: "No terraform-vpc.tar.gz found in output_dir, skipping legacy Terraform destroy"

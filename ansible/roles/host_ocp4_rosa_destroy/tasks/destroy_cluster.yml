@@ -11,7 +11,7 @@
 
 - name: Wait for ROSA cluster {{ item.name }} deletion
   ansible.builtin.shell: |
-    for i in $(seq 1 30); do
+    for i in $(seq 1 60); do
       {{ rosa_binary_path }}/rosa describe cluster --cluster {{ item.name }} 2>&1
       if [ $? -ne 0 ]; then
         echo "Cluster {{ item.name }} has been deleted"
@@ -24,7 +24,7 @@
     exit 1
   register: r_rosa_cluster_status
   changed_when: false
-  async: 2400
+  async: 4200
   poll: 30
 
 - name: Force ROSA cluster {{ item.name }} removal

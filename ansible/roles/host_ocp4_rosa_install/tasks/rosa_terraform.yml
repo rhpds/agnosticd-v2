@@ -1,51 +1,167 @@
 ---
-- name: Clone ROSA terraform VPC example
-  ansible.builtin.git:
-    accept_hostkey: true
-    repo: "{{ rosa_terraform_repo }}"
-    dest: "~{{ ansible_user }}/terraform-vpc"
-    version: "{{ rosa_terraform_repo_branch }}"
+- name: Ensure Terraform is available on the provisioner
+  ansible.builtin.include_tasks: install_terraform.yml
 
-- name: Run terraform init
-  ansible.builtin.command:
-    cmd: /usr/local/bin/terraform init
-    chdir: "~{{ ansible_user }}/terraform-vpc"
+- name: Copy the ROSA HCP Terraform wrapper
+  ansible.builtin.copy:
+    src: terraform/
+    dest: "{{ output_dir }}/terraform-hcp/"
+    mode: u=rwX,go=rX
+  delegate_to: localhost
 
-- name: Run terraform plan
-  ansible.builtin.command:
-    cmd: >-
-      /usr/local/bin/terraform plan
-      -out rosa.tfplan
-      -var region={{ aws_region }}
-      -var cluster_name={{ rosa_cluster_name }}
-      {% if rosa_machine_cidr | default("") | length > 0 %}-var vpc_cidr={{ rosa_machine_cidr }}{% endif %}
-      {% if rosa_host_prefix | default("") | length > 0 %}-var subnet_cidr_prefix={{ rosa_host_prefix | int }}{% endif %}
-    chdir: "~{{ ansible_user }}/terraform-vpc"
-
-- name: Run terraform apply
-  ansible.builtin.command:
-    cmd: /usr/local/bin/terraform apply rosa.tfplan
-    chdir: "~{{ ansible_user }}/terraform-vpc"
-
-- name: Archive terraform state directory
-  ansible.builtin.archive:
-    path: "~{{ ansible_user }}/terraform-vpc"
-    dest: "~{{ ansible_user }}/terraform-vpc.tar.gz"
-    format: gz
-
-- name: Transfer terraform archive to output dir
-  ansible.builtin.fetch:
-    src: "~{{ ansible_user }}/terraform-vpc.tar.gz"
-    dest: "{{ output_dir }}/"
-    flat: true
-
-- name: Get created subnets
-  ansible.builtin.command:
-    cmd: /usr/local/bin/terraform output -raw cluster-subnets-string
-    chdir: "~{{ ansible_user }}/terraform-vpc"
-  register: r_subnets
-  changed_when: false
-
-- name: Save subnet IDs
+- name: Build Terraform variables
   ansible.builtin.set_fact:
-    _rosa_subnets: "{{ r_subnets.stdout }}"
+    _rosa_tfvars:
+      cluster_name: "{{ rosa_cluster_name }}"
+      aws_region: "{{ aws_region }}"
+      openshift_version: "{{ _rosa_version_to_install }}"
+      version_channel_group: "{{ rosa_channel_group }}"
+      availability_zones_count: 3
+      vpc_cidr: "{{ rosa_machine_cidr if (rosa_machine_cidr | default('') | length > 0) else '10.0.0.0/16' }}"
+      tags: "{{ cloud_tags_final | default({}) }}"
+
+- name: Add the compute machine type
+  when: rosa_compute_machine_type | default('') | length > 0
+  ansible.builtin.set_fact:
+    _rosa_tfvars: "{{ _rosa_tfvars | combine({'compute_machine_type': rosa_compute_machine_type}) }}"
+
+- name: Add the worker replica count
+  when: rosa_compute_replicas is defined
+  ansible.builtin.set_fact:
+    _rosa_tfvars: "{{ _rosa_tfvars | combine({'replicas': rosa_compute_replicas | int}) }}"
+
+- name: Add the worker disk size
+  when: rosa_compute_worker_disk_size | default('') is match('^[0-9]+$')
+  ansible.builtin.set_fact:
+    _rosa_tfvars: "{{ _rosa_tfvars | combine({'worker_disk_size': rosa_compute_worker_disk_size | int}) }}"
+
+- name: Add the billing account
+  when: aws_billing_account_id | default('') | length > 0
+  ansible.builtin.set_fact:
+    _rosa_tfvars: "{{ _rosa_tfvars | combine({'aws_billing_account_id': aws_billing_account_id}) }}"
+
+- name: Add the service CIDR
+  when: rosa_service_cidr | default('') | length > 0
+  ansible.builtin.set_fact:
+    _rosa_tfvars: "{{ _rosa_tfvars | combine({'service_cidr': rosa_service_cidr}) }}"
+
+- name: Add the pod CIDR
+  when: rosa_pod_cidr | default('') | length > 0
+  ansible.builtin.set_fact:
+    _rosa_tfvars: "{{ _rosa_tfvars | combine({'pod_cidr': rosa_pod_cidr}) }}"
+
+- name: Add the host prefix
+  when: rosa_host_prefix | default('') | string | length > 0
+  ansible.builtin.set_fact:
+    _rosa_tfvars: "{{ _rosa_tfvars | combine({'host_prefix': rosa_host_prefix | int}) }}"
+
+- name: Reuse the cluster admin password from an earlier apply
+  ansible.builtin.slurp:
+    src: "{{ output_dir }}/terraform-hcp/hcp/terraform.tfvars.json"
+  delegate_to: localhost
+  register: r_rosa_existing_tfvars
+  failed_when: false
+  changed_when: false
+  no_log: true
+
+- name: Set the cluster admin password
+  vars:
+    _existing: "{{ (r_rosa_existing_tfvars.content | default('') | b64decode | from_json) if (r_rosa_existing_tfvars.content | default('') | length > 0) else {} }}"
+    _generated: "Aa1{{ lookup('password', '/dev/null length=16 chars=ascii_letters,digits') }}"
+  ansible.builtin.set_fact:
+    _rosa_cluster_admin_password: >-
+      {{
+        rosa_admin_password | default('')
+        if (rosa_admin_password | default('') | length > 0)
+        else (
+          _existing.admin_credentials_password | default('')
+          if (_existing.admin_credentials_password | default('') | length > 0)
+          else _generated
+        )
+      }}
+  no_log: true
+
+- name: Add the cluster admin credentials
+  ansible.builtin.set_fact:
+    _rosa_tfvars: "{{ _rosa_tfvars | combine({'admin_credentials_username': 'cluster-admin', 'admin_credentials_password': _rosa_cluster_admin_password}) }}"
+  no_log: true
+
+- name: Write Terraform variables
+  ansible.builtin.copy:
+    dest: "{{ output_dir }}/terraform-hcp/hcp/terraform.tfvars.json"
+    content: "{{ _rosa_tfvars | to_nice_json }}"
+    mode: "0600"
+  delegate_to: localhost
+  no_log: true
+
+- name: Set the Terraform environment
+  ansible.builtin.set_fact:
+    _rosa_tf_env:
+      RHCS_TOKEN: "{{ rosa_token }}"
+      AWS_ACCESS_KEY_ID: "{{ aws_access_key_id }}"
+      AWS_SECRET_ACCESS_KEY: "{{ aws_secret_access_key }}"
+      AWS_DEFAULT_REGION: "{{ aws_region }}"
+      TF_IN_AUTOMATION: "1"
+      TF_INPUT: "0"
+
+- name: Add the STS session token
+  when: aws_session_token | default('') | length > 0
+  ansible.builtin.set_fact:
+    _rosa_tf_env: "{{ _rosa_tf_env | combine({'AWS_SESSION_TOKEN': aws_session_token}) }}"
+
+- name: Apply the ROSA HCP cluster
+  delegate_to: localhost
+  block:
+  - name: Initialize Terraform
+    block:
+    - name: Run terraform init
+      ansible.builtin.command:
+        cmd: "{{ _terraform_bin }} init -input=false"
+        chdir: "{{ output_dir }}/terraform-hcp/hcp"
+      environment: "{{ _rosa_tf_env }}"
+    rescue:
+    - name: Drop a provider cache built on another machine
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+      - "{{ output_dir }}/terraform-hcp/hcp/.terraform"
+      - "{{ output_dir }}/terraform-hcp/hcp/.terraform.lock.hcl"
+
+    - name: Run terraform init after clearing the provider cache
+      ansible.builtin.command:
+        cmd: "{{ _terraform_bin }} init -input=false"
+        chdir: "{{ output_dir }}/terraform-hcp/hcp"
+      environment: "{{ _rosa_tf_env }}"
+
+  - name: Apply the ROSA HCP cluster
+    ansible.builtin.command:
+      cmd: "{{ _terraform_bin }} apply -input=false -auto-approve"
+      chdir: "{{ output_dir }}/terraform-hcp/hcp"
+    environment: "{{ _rosa_tf_env }}"
+
+  - name: Read Terraform outputs
+    ansible.builtin.command:
+      cmd: "{{ _terraform_bin }} output -json"
+      chdir: "{{ output_dir }}/terraform-hcp/hcp"
+    environment: "{{ _rosa_tf_env }}"
+    register: r_rosa_tf_output
+    changed_when: false
+    no_log: true
+
+- name: Save the cluster API and console URLs
+  ansible.builtin.set_fact:
+    rosa_openshift_api_url: "{{ (r_rosa_tf_output.stdout | from_json).cluster_api_url.value }}"
+    rosa_openshift_console_url: "{{ (r_rosa_tf_output.stdout | from_json).cluster_console_url.value }}"
+
+- name: Print cluster URLs
+  ansible.builtin.debug:
+    msg: "{{ item }}"
+  loop:
+  - "API URL: {{ rosa_openshift_api_url }}"
+  - "Console URL: {{ rosa_openshift_console_url }}"
+
+- name: Save the cluster admin password from Terraform
+  ansible.builtin.set_fact:
+    _rosa_cluster_admin_password: "{{ (r_rosa_tf_output.stdout | from_json).cluster_admin_password.value }}"
+  no_log: true

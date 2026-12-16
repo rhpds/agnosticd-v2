@@ -2,7 +2,7 @@
 # ROSA token - must come from secrets
 # rosa_token: ""
 
-# AWS billing account ID (required for ROSA)
+# AWS billing account ID. Omit it when the OCM organization has no linked billing account.
 # aws_billing_account_id: ""
 
 # ROSA cluster name
@@ -14,6 +14,9 @@ rosa_version: default
 
 # Base version string for latest/latest-upgrade resolution
 rosa_version_base: openshift-v4.22
+
+# Channel group passed to version resolution and the HCP module
+rosa_channel_group: stable
 
 # ROSA CLI version and download URL
 rosa_installer_version: latest
@@ -37,10 +40,7 @@ rosa_service_cidr: ""
 rosa_pod_cidr: ""
 rosa_host_prefix: ""
 
-# Terraform for ROSA networking
-rosa_terraform_version: "1.16.2"
-rosa_terraform_url: >-
-  https://releases.hashicorp.com/terraform/{{ rosa_terraform_version }}/terraform_{{ rosa_terraform_version }}_linux_amd64.zip
-rosa_terraform_repo: https://github.com/openshift-cs/terraform-vpc-example
-rosa_terraform_repo_branch: main
+# Terraform binary used on the provisioner when `terraform` is not on PATH.
+# The HCP module requires Terraform >= 1.5.7. files/terraform/hcp pins terraform-redhat/rosa-hcp/rhcs.
+rosa_terraform_version: "1.15.3"
 

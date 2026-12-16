@@ -34,8 +34,7 @@ host_ssh_authorized_keys:
 # Must be provided via secrets
 # rosa_token: ""
 
-# AWS billing account ID - required for ROSA
-# Must be provided via secrets or sandbox
+# AWS billing account ID. Leave unset when the OCM organization has no linked billing account.
 # aws_billing_account_id: ""
 
 # ROSA version: default, latest, latest-upgrade, or specific

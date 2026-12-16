@@ -120,3 +120,6 @@
     - aws-creds
     - azure-credentials
     - gcp-credentials
+
+- name: Deploy Showroom on the ROSA bastion
+  ansible.builtin.import_playbook: showroom.yml
