@@ -9,6 +9,7 @@ ai_cluster_name: "{{ guid }}"
 ai_ocp_namespace: "{{ sandbox_openshift_namespace | default(env_type + '-' + guid) }}"
 ai_cluster_iso_type: minimal-iso
 ai_network_prefix: "10.10.10"
+ai_workers_root_disk_size: 100Gi
 ai_workers_macs: []
 ai_workers_macs2: []
 ai_attach_workers_macs: {}
