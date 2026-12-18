@@ -60,6 +60,3 @@
   - name: Destroy this environment's ROSA cluster
     ansible.builtin.include_tasks: destroy_cluster.yml
     loop: "{{ _rosa_clusters_for_env }}"
-
-  - name: Destroy the legacy VPC Terraform state
-    ansible.builtin.include_tasks: destroy_terraform.yml

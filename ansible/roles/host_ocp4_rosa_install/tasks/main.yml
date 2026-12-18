@@ -85,6 +85,15 @@
       flat: true
   ignore_errors: true
 
+- name: Give the bastion student the AWS, ROSA, and OpenShift credentials
+  when:
+  - bastion_student_user_name | default('') | length > 0
+  - bastion_student_user_name != ansible_user
+  ansible.builtin.include_tasks:
+    file: setup_student_access.yml
+    apply:
+      become: true
+
 - name: Save ROSA user data
   delegate_to: localhost
   no_log: true

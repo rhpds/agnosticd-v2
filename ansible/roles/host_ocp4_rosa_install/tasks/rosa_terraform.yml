@@ -16,7 +16,8 @@
       aws_region: "{{ aws_region }}"
       openshift_version: "{{ _rosa_version_to_install }}"
       version_channel_group: "{{ rosa_channel_group }}"
-      availability_zones_count: 3
+      availability_zones_count: "{{ rosa_availability_zones_count | int }}"
+      replicas: "{{ rosa_compute_replicas | int }}"
       vpc_cidr: "{{ rosa_machine_cidr if (rosa_machine_cidr | default('') | length > 0) else '10.0.0.0/16' }}"
       tags: "{{ cloud_tags_final | default({}) }}"
 
@@ -24,11 +25,6 @@
   when: rosa_compute_machine_type | default('') | length > 0
   ansible.builtin.set_fact:
     _rosa_tfvars: "{{ _rosa_tfvars | combine({'compute_machine_type': rosa_compute_machine_type}) }}"
-
-- name: Add the worker replica count
-  when: rosa_compute_replicas is defined
-  ansible.builtin.set_fact:
-    _rosa_tfvars: "{{ _rosa_tfvars | combine({'replicas': rosa_compute_replicas | int}) }}"
 
 - name: Add the worker disk size
   when: rosa_compute_worker_disk_size | default('') is match('^[0-9]+$')
@@ -103,11 +99,6 @@
       AWS_DEFAULT_REGION: "{{ aws_region }}"
       TF_IN_AUTOMATION: "1"
       TF_INPUT: "0"
-
-- name: Add the STS session token
-  when: aws_session_token | default('') | length > 0
-  ansible.builtin.set_fact:
-    _rosa_tf_env: "{{ _rosa_tf_env | combine({'AWS_SESSION_TOKEN': aws_session_token}) }}"
 
 - name: Apply the ROSA HCP cluster
   delegate_to: localhost

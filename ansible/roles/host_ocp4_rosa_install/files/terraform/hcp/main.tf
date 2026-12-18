@@ -6,7 +6,7 @@ locals {
 
 module "vpc" {
   source  = "terraform-redhat/rosa-hcp/rhcs//modules/vpc"
-  version = "1.7.7"
+  version = "1.7.8"
 
   name_prefix                       = var.cluster_name
   availability_zones_count          = var.availability_zones_count
@@ -17,7 +17,7 @@ module "vpc" {
 
 module "hcp" {
   source  = "terraform-redhat/rosa-hcp/rhcs"
-  version = "1.7.7"
+  version = "1.7.8"
 
   cluster_name                            = var.cluster_name
   openshift_version                       = var.openshift_version

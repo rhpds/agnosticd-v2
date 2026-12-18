@@ -1,4 +1,4 @@
-# Module sources are pinned in main.tf to terraform-redhat/rosa-hcp/rhcs 1.7.7.
+# Module sources are pinned in main.tf to terraform-redhat/rosa-hcp/rhcs 1.7.8.
 # terraform init downloads that registry module, including modules/vpc, into the
 # output directory. Nothing from the upstream repository is copied into this tree.
 

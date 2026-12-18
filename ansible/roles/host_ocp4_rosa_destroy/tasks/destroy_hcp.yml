@@ -14,11 +14,6 @@
       TF_IN_AUTOMATION: "1"
       TF_INPUT: "0"
 
-- name: Add the STS session token
-  when: aws_session_token | default('') | length > 0
-  ansible.builtin.set_fact:
-    _rosa_tf_env: "{{ _rosa_tf_env | combine({'AWS_SESSION_TOKEN': aws_session_token}) }}"
-
 - name: Initialize Terraform
   block:
   - name: Run terraform init

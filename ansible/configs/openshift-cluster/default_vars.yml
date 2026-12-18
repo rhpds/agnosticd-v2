@@ -193,9 +193,8 @@ rosa_version_base: "openshift-v4.20"
 
 # ROSA CLI version and download URL
 rosa_installer_version: latest
-# rosa_installer_version: "1.2.53"
 rosa_installer_url: >-
-  https://mirror.openshift.com/pub/openshift-v4/x86_64/clients/rosa/{{ rosa_installer_version }}/rosa-linux.tar.gz
+  https://mirror.openshift.com/pub/cgw/rosa/{{ rosa_installer_version }}/rosa-linux.tar.gz
 
 # Set up cluster-admin user on the cluster
 rosa_setup_cluster_admin: true
@@ -208,7 +207,7 @@ rosa_channel_group: stable
 
 # Terraform binary used on the provisioner when terraform is not on PATH.
 # files/terraform/hcp pins terraform-redhat/rosa-hcp/rhcs.
-rosa_terraform_version: "1.15.3"
+rosa_terraform_version: "1.17.3"
 
 # AWS billing account ID. Leave unset when the OCM organization has no linked billing account.
 # aws_billing_account_id: ""

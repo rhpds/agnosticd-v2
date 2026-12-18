@@ -40,7 +40,7 @@ Always run the `agd` script from within the *agnosticd-v2* directory.
 brew install python@3.13 podman
 ----
 
-. *Podman configuration note*: On macOS, Podman uses a virtual machine, and ansible-navigator uses the default Podman connection. The setup script keeps that machine when it already has at least 4 CPUs and 8192 MiB. Otherwise it creates a machine named `agnosticd` and makes that the default. Be aware of this if you use the default Podman machine for other purposes.
+. *Podman configuration note*: On macOS, Podman uses a virtual machine. The setup script creates a Podman machine named `agnosticd` and configures it as the default machine (required by ansible-navigator). Be aware of this if you use the default Podman machine for other purposes.
 
 . Continue with <<common-setup,Common Setup>> steps.
 

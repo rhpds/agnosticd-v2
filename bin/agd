@@ -159,56 +159,33 @@ agd_setup() {
 # init_podman()
 #
 # Function to make sure a podman machine suitable to run AgnosticD
-# exists for macOS.
-# Ansible Navigator uses the default Podman connection. Keep that
-# machine when it already has at least 4 CPUs and 8192 MiB. Otherwise
-# create a machine named `agnosticd` and make it the default.
+# exists for macOS
+# The name of the Podman machine is `agnosticd`
+# NOTE: For Ansible Navigator the Podman machine *must* be the
+#       default machine.
 # -------------------------------------------------------------------
 init_podman() {
-  local min_memory_bytes=$((8192 * 1024 * 1024))
-  local suitable name vm_type running
-
-  # Memory in the machine list is bytes. --all-providers includes a
-  # default machine whose provider is not the current one.
-  suitable=$(podman machine list --all-providers --format json | jq -r \
-    --argjson min_cpus 4 \
-    --argjson min_mem "${min_memory_bytes}" \
-    '
-    [ .[] | select(
-        .Default == true
-        and .CPUs >= $min_cpus
-        and ((.Memory | tonumber) >= $min_mem)
-      ) ] | .[0] // empty
-      | [ .Name, .VMType, (.Running | tostring) ]
-      | @tsv
-    ')
-
-  if [ -n "${suitable}" ]; then
-    IFS=$'\t' read -r name vm_type running <<< "${suitable}"
-    if [ "${running}" != "true" ]; then
-      CONTAINERS_MACHINE_PROVIDER="${vm_type}" podman machine start "${name}"
-    fi
-    return
-  fi
-
-  # No suitable default machine. Reuse or create the agnosticd machine.
-  PODMAN_MACHINE=$(podman machine list --all-providers --format json | jq -r '.[] | select(.Name == "agnosticd") | .Name')
+  # Check if AgnosticD Podman machine already exists
+  PODMAN_MACHINE=$(podman machine list --format json | jq -r '.[] | select(.Name | contains("agnosticd")) .Name')
   if [ "${PODMAN_MACHINE}" == "agnosticd" ]
   then
-    VM_RUNNING=$(podman machine list --all-providers --format json | jq -r '.[] | select(.Name == "agnosticd") | .Running')
+    # AgnosticD Podman machine exists. Check if it's running already
+    VM_RUNNING=$(podman machine list --format json | jq -r '.[] | select(.Name | contains("agnosticd")) .Running')
     if [ "${VM_RUNNING}" != "true" ]; then
+      # AgnosticD Podman machine exists - but is not running. Start it.
       podman machine start agnosticd
     fi
   else
+    # AgnosticD Podman machine does not yet exists. Create and start it.
     podman machine init \
       --cpus 4 \
       --memory 8192 \
       --now \
       agnosticd
-  fi
 
-  # Ansible Navigator uses the default connection.
-  podman system connection default agnosticd
+    # Set the agnosticd machine to be the default machine.
+    podman system connection default agnosticd
+  fi
 }
 
 # -------------------------------------------------------------------
@@ -253,35 +230,20 @@ run_ansible_navigator() {
     )
   fi
 
-  # STS credentials are only valid when the session token is visible inside
-  # the execution environment. The token stays in the parent environment.
-  PENV_ARGS=()
-  if [ -n "${AWS_SESSION_TOKEN:-}" ]; then
-    PENV_ARGS+=(--penv AWS_SESSION_TOKEN)
-  fi
-
-  NAV_ARGS=(
-    ansible-navigator run "ansible/${playbook}"
-    --extra-vars "ACTION=${action}"
-    --extra-vars "guid=${GUID}"
-    --extra-vars "uuid=${GUID}"
-    --extra-vars "@/vars/${CONFIG_NAME}.yml"
-    --extra-vars "@/secrets/secrets-${ACCOUNT_NAME}.yml"
-    --extra-vars "@/secrets/secrets.yml"
-    --extra-vars "output_dir=/output_dir_root/${GUID}"
-    --execution-environment-volume-mounts "${VARS_DIR}:/vars:Z"
-    --execution-environment-volume-mounts "${SECRETS_DIR}:/secrets:Z"
-    --execution-environment-volume-mounts "${OUTPUT_DIR_ROOT}:/output_dir_root:Z"
-    --execution-environment-volume-mounts "${OUTPUT_DIR_ROOT}/${GUID}/requirements_collections:/home/runner/.ansible/collections:Z"
-  )
-  if [ "${#VAULT_ARGS[@]}" -gt 0 ]; then
-    NAV_ARGS+=("${VAULT_ARGS[@]}")
-  fi
-  if [ "${#PENV_ARGS[@]}" -gt 0 ]; then
-    NAV_ARGS+=("${PENV_ARGS[@]}")
-  fi
-  NAV_ARGS+=(--mode stdout)
-  "${NAV_ARGS[@]}"
+  ansible-navigator run "ansible/${playbook}" \
+    --extra-vars "ACTION=${action}" \
+    --extra-vars "guid=${GUID}" \
+    --extra-vars "uuid=${GUID}" \
+    --extra-vars "@/vars/${CONFIG_NAME}.yml" \
+    --extra-vars "@/secrets/secrets-${ACCOUNT_NAME}.yml" \
+    --extra-vars "@/secrets/secrets.yml" \
+    --extra-vars "output_dir=/output_dir_root/${GUID}" \
+    --execution-environment-volume-mounts ${VARS_DIR}:/vars:Z \
+    --execution-environment-volume-mounts ${SECRETS_DIR}:/secrets:Z \
+    --execution-environment-volume-mounts ${OUTPUT_DIR_ROOT}:/output_dir_root:Z \
+    --execution-environment-volume-mounts ${OUTPUT_DIR_ROOT}/${GUID}/requirements_collections:/home/runner/.ansible/collections:Z \
+    "${VAULT_ARGS[@]}" \
+    --mode stdout
 }
 
 # -------------------------------------------------------------------

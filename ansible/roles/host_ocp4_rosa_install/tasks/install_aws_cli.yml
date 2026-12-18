@@ -49,9 +49,6 @@
       [default]
       aws_access_key_id={{ hostvars.localhost.student_access_key_id }}
       aws_secret_access_key={{ hostvars.localhost.student_secret_access_key }}
-      {% if aws_session_token | default('') | length > 0 %}
-      aws_session_token={{ aws_session_token }}
-      {% endif %}
       region={{ aws_region }}
 
 - name: Add AWS credentials for shared account
@@ -68,7 +65,4 @@
       [default]
       aws_access_key_id={{ aws_access_key_id }}
       aws_secret_access_key={{ aws_secret_access_key }}
-      {% if aws_session_token | default('') | length > 0 %}
-      aws_session_token={{ aws_session_token }}
-      {% endif %}
       region={{ aws_region }}
