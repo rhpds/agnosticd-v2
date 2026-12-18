@@ -2,9 +2,6 @@
 - name: Install AWS CLI
   ansible.builtin.include_tasks: install_aws_cli.yml
 
-- name: Install Terraform
-  ansible.builtin.include_tasks: install_terraform.yml
-
 - name: Install ROSA CLI
   ansible.builtin.include_tasks: install_rosa_cli.yml
 
@@ -34,51 +31,30 @@
   ansible.builtin.debug:
     msg: "ROSA cluster {{ rosa_cluster_name }}: exists={{ _rosa_cluster_exists }}, state={{ _rosa_cluster_state | default('not found') }}"
 
-- name: Create ROSA cluster
-  when: not _rosa_cluster_exists | bool
-  block:
-  - name: Run ROSA pre-install tasks
-    ansible.builtin.include_tasks: rosa_pre_install.yml
+- name: Run ROSA pre-install tasks
+  ansible.builtin.include_tasks: rosa_pre_install.yml
 
-  - name: Create ROSA networking with Terraform
-    ansible.builtin.include_tasks: rosa_terraform.yml
+- name: Check for HCP Terraform state
+  ansible.builtin.stat:
+    path: "{{ output_dir }}/terraform-hcp/hcp/terraform.tfstate"
+  delegate_to: localhost
+  register: r_rosa_tf_state
 
-  - name: Create ROSA cluster
-    ansible.builtin.include_tasks: rosa_create_cluster.yml
+- name: Create or resume the ROSA HCP cluster with Terraform
+  when: >-
+    (not _rosa_cluster_exists | bool)
+    or r_rosa_tf_state.stat.exists
+  ansible.builtin.include_tasks: rosa_terraform.yml
 
-  - name: Run ROSA post-install tasks
-    ansible.builtin.include_tasks: rosa_post_install.yml
-
-- name: Resume existing ROSA cluster install
+- name: Wait for a cluster that has no Terraform state
   when:
   - _rosa_cluster_exists | bool
   - not _rosa_cluster_ready | bool
-  block:
-  - name: Run ROSA pre-install tasks for version resolution
-    ansible.builtin.include_tasks: rosa_pre_install.yml
-
-  - name: Wait for ROSA cluster to be ready
-    ansible.builtin.include_tasks: rosa_create_cluster_wait.yml
-
-  - name: Run ROSA post-install tasks
-    ansible.builtin.include_tasks: rosa_post_install.yml
-
-- name: Reconnect to existing ready cluster
-  when:
-  - _rosa_cluster_exists | bool
-  - _rosa_cluster_ready | bool
-  block:
-  - name: Run ROSA pre-install tasks for version resolution
-    ansible.builtin.include_tasks: rosa_pre_install.yml
-
-  - name: Run ROSA post-install tasks for URL extraction
-    ansible.builtin.include_tasks: rosa_post_install.yml
+  - not r_rosa_tf_state.stat.exists
+  ansible.builtin.include_tasks: rosa_create_cluster_wait.yml
 
 - name: Install OpenShift CLI
   ansible.builtin.include_tasks: install_ocp_cli.yml
-
-- name: Create ROSA admin user for cluster access
-  ansible.builtin.include_tasks: rosa_post_install_admin.yml
 
 - name: Log cluster admin into OpenShift and fetch kubeconfig
   ansible.builtin.include_tasks: rosa_cluster_login.yml
@@ -94,6 +70,7 @@
         {{ rosa_binary_path }}/rosa logs install
         --cluster {{ rosa_cluster_name }} > /home/{{ ansible_user }}/rosa_install.log
     changed_when: false
+    failed_when: false
 
   - name: Archive ROSA install log
     ansible.builtin.archive:
@@ -108,8 +85,18 @@
       flat: true
   ignore_errors: true
 
+- name: Give the bastion student the AWS, ROSA, and OpenShift credentials
+  when:
+  - bastion_student_user_name | default('') | length > 0
+  - bastion_student_user_name != ansible_user
+  ansible.builtin.include_tasks:
+    file: setup_student_access.yml
+    apply:
+      become: true
+
 - name: Save ROSA user data
   delegate_to: localhost
+  no_log: true
   agnosticd.core.agnosticd_user_info:
     data:
       rosa_openshift_console_url: "{{ rosa_openshift_console_url }}"

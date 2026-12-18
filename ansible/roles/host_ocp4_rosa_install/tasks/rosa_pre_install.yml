@@ -9,34 +9,16 @@
     {{ rosa_binary_path }}/rosa create ocm-role
       --mode auto
       --yes
-
-- name: Get available ROSA regions
-  ansible.builtin.command: >-
-    {{ rosa_binary_path }}/rosa list regions --output json
-  register: r_rosa_regions
-  changed_when: false
-
-- name: Filter regions that support ROSA
-  ansible.builtin.set_fact:
-    _rosa_supported_regions: >-
-      {{ r_rosa_regions.stdout | from_json | json_query(_query) }}
-  vars:
-    _query: "[?supports_hypershift == `true`].id"
-
-- name: Print supported ROSA regions
-  ansible.builtin.debug:
-    msg: "Supported regions: {{ _rosa_supported_regions }}"
-
-- name: Verify requested region supports ROSA
-  when: aws_region not in _rosa_supported_regions
-  ansible.builtin.fail:
-    msg: >-
-      Region '{{ aws_region }}' does not support ROSA.
-      Supported regions: {{ _rosa_supported_regions | join(', ') }}
+  register: r_rosa_create_ocm_role
+  changed_when: r_rosa_create_ocm_role.rc == 0
+  failed_when:
+  - r_rosa_create_ocm_role.rc != 0
+  - "'Only one ocm-role can be created' not in (r_rosa_create_ocm_role.stderr | default(''))"
 
 - name: Get available ROSA versions
   ansible.builtin.command: >-
     {{ rosa_binary_path }}/rosa list versions --output json --hosted-cp
+    --channel-group {{ rosa_channel_group }}
   register: r_rosa_versions
   changed_when: false
 
@@ -108,10 +90,20 @@
       _rosa_version_to_install: "{{ _latest_version.raw_id }}"
       _rosa_ocp_cli_version: "{{ _latest_version.raw_id }}"
 
-- name: Set cloud_tags_final if not already set
+- name: Normalize cloud tags to a map
   when: cloud_tags_final is not defined
-  ansible.builtin.include_role:
-    name: infra_cloud_tags
+  ansible.builtin.set_fact:
+    cloud_tags_final: >-
+      {{
+        (cloud_tags | default({}))
+        if ((cloud_tags | default({})) is mapping)
+        else (
+          cloud_tags | default([])
+          | map('dict2items')
+          | flatten
+          | items2dict
+        )
+      }}
 
 - name: Convert cloud tags to comma-separated list for ROSA CLI
   ansible.builtin.set_fact:

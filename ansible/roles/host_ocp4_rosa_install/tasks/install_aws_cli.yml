@@ -1,4 +1,10 @@
 ---
+- name: Install unzip for the AWS CLI installer
+  become: true
+  ansible.builtin.dnf:
+    name: unzip
+    state: present
+
 - name: Download AWS CLI v2
   ansible.builtin.get_url:
     url: https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip

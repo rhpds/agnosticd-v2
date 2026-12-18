@@ -2,7 +2,7 @@
 # ROSA token - must come from secrets
 # rosa_token: ""
 
-# AWS billing account ID (required for ROSA)
+# AWS billing account ID. Omit it when the OCM organization has no linked billing account.
 # aws_billing_account_id: ""
 
 # ROSA cluster name
@@ -15,21 +15,26 @@ rosa_version: default
 # Base version string for latest/latest-upgrade resolution
 rosa_version_base: openshift-v4.22
 
-# ROSA CLI version and download URL
+# Channel group passed to version resolution and the HCP module
+rosa_channel_group: stable
+
+# ROSA CLI version and download URL (content gateway; use "latest" or e.g. "1.2.68")
 rosa_installer_version: latest
-# rosa_installer_version: "1.2.53"
 rosa_installer_url: >-
-  https://mirror.openshift.com/pub/openshift-v4/x86_64/clients/rosa/{{ rosa_installer_version }}/rosa-linux.tar.gz
+  https://mirror.openshift.com/pub/cgw/rosa/{{ rosa_installer_version }}/rosa-linux.tar.gz
 rosa_binary_path: /usr/local/bin
 
 # OpenShift client download root URL
 ocp4_tools_root_url: >-
   https://mirror.openshift.com/pub/openshift-v4/clients
 
-# Compute settings (undefined = use ROSA defaults)
+# HCP worker layout (default single-AZ workshop: one pool, two nodes).
+# Multi-AZ: set rosa_availability_zones_count: 3 and rosa_compute_replicas: 3.
+rosa_availability_zones_count: 1
+rosa_compute_replicas: 2
+
 # rosa_compute_machine_type: m5.xlarge
 # rosa_compute_worker_disk_size: 200GiB
-# rosa_compute_replicas: 2
 
 # Networking CIDRs (empty = use ROSA defaults)
 rosa_machine_cidr: ""
@@ -37,10 +42,7 @@ rosa_service_cidr: ""
 rosa_pod_cidr: ""
 rosa_host_prefix: ""
 
-# Terraform for ROSA networking
-rosa_terraform_version: "1.16.2"
-rosa_terraform_url: >-
-  https://releases.hashicorp.com/terraform/{{ rosa_terraform_version }}/terraform_{{ rosa_terraform_version }}_linux_amd64.zip
-rosa_terraform_repo: https://github.com/openshift-cs/terraform-vpc-example
-rosa_terraform_repo_branch: main
+# Terraform binary used on the provisioner when `terraform` is not on PATH.
+# The HCP module requires Terraform >= 1.5.7. files/terraform/hcp pins terraform-redhat/rosa-hcp/rhcs.
+rosa_terraform_version: "1.17.3"
 

@@ -135,7 +135,8 @@
       name: host_ocp4_destroy
 
 - name: Destroy ROSA cluster
-  hosts: bastions
+  hosts: localhost
+  connection: local
   gather_facts: false
   become: false
   environment:

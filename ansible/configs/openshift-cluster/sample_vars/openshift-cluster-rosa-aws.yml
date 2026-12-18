@@ -34,13 +34,15 @@ host_ssh_authorized_keys:
 # Must be provided via secrets
 # rosa_token: ""
 
-# AWS billing account ID - required for ROSA
-# Must be provided via secrets or sandbox
+# AWS billing account ID. Leave unset when the OCM organization has no linked billing account.
 # aws_billing_account_id: ""
 
 # ROSA version: default, latest, latest-upgrade, or specific
 rosa_version: default
 rosa_version_base: "openshift-v4.20"
+
+# Default in host_ocp4_rosa_install is single-AZ with two workers (ROSA workshop).
+# Multi-AZ: rosa_availability_zones_count: 3 and rosa_compute_replicas: 3
 
 # Set up cluster-admin and log in on bastion
 rosa_setup_cluster_admin: true
@@ -76,6 +78,19 @@ instances:
   - BastionSG
 
 # -------------------------------------------------------------------
-# Workloads
+# Showroom runs in the cluster. The showroom collection supplies the role.
+# Wetty logs into the bastion, which is what the ROSA lab terminal expects.
 # -------------------------------------------------------------------
-workloads: []
+requirements_content:
+  collections:
+  - name: https://github.com/rhpds/showroom.git
+    type: git
+    version: v1.11.1
+
+workloads:
+- agnosticd.showroom.ocp4_workload_showroom
+
+ocp4_workload_showroom_content_git_repo: https://github.com/rhpds/showroom-rosa-workshop.git
+ocp4_workload_showroom_content_git_repo_ref: main
+ocp4_workload_showroom_terminal_type: wetty
+ocp4_workload_showroom_wetty_ssh_bastion_login: true

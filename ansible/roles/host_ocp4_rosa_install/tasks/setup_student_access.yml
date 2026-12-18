@@ -1,0 +1,30 @@
+- name: Look up the bastion student account
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ bastion_student_user_name }}"
+
+- name: Create the student credential directories
+  ansible.builtin.file:
+    path: "/home/{{ bastion_student_user_name }}/{{ item }}"
+    state: directory
+    owner: "{{ bastion_student_user_name }}"
+    group: "{{ getent_passwd[bastion_student_user_name][2] }}"
+    mode: "0700"
+  loop:
+  - .aws
+  - .config
+  - .config/ocm
+  - .kube
+
+- name: Copy AWS, ROSA, and OpenShift credentials to the student
+  ansible.builtin.copy:
+    src: "/home/{{ ansible_user }}/{{ item }}"
+    dest: "/home/{{ bastion_student_user_name }}/{{ item }}"
+    remote_src: true
+    owner: "{{ bastion_student_user_name }}"
+    group: "{{ getent_passwd[bastion_student_user_name][2] }}"
+    mode: "0600"
+  loop:
+  - .aws/credentials
+  - .config/ocm/ocm.json
+  - .kube/config
