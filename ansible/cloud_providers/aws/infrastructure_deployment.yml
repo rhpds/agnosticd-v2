@@ -27,6 +27,21 @@
     ansible.builtin.include_role:
       name: agnosticd.cloud_provider_aws.capacity_reservation
 
+  # Save placement before creating CloudFormation: on resume the ODCR role
+  # skips reservation creation and its registered result is unavailable.
+  - name: Persist reserved AZs for the opt-in OpenShift network cap
+    when:
+    - host_ocp4_installer_aws_max_network_zones | default(0) | int > 0
+    - r_agnosticd_aws_capacity_reservation.reservations | default({}) | length > 0
+    agnosticd.core.agnosticd_user_info:
+      data:
+        openshift_installer_odcr_zone_map: >-
+          {{ dict(_groups | map(attribute='key') | zip(_groups | map(attribute='value.availability_zone'))) }}
+    vars:
+      _groups: >-
+        {{ r_agnosticd_aws_capacity_reservation.reservations | dict2items
+        | selectattr('value.availability_zone', 'defined') | list }}
+
   - name: Rerun detection
     when: r_agnosticd_aws_capacity_reservation.reservations | default({}) | length > 0
     block:

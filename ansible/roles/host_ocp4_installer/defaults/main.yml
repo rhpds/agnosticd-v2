@@ -3,6 +3,11 @@
 # post installation tasks.
 host_ocp4_installer_install_openshift: true
 
+# ODCR-backed AWS installs only. Zero disables the cap. In larger regions
+# the installer needs control-plane and worker AZs saved during provisioning.
+# Existing stacks created before placement was saved cannot resume with the cap.
+host_ocp4_installer_aws_max_network_zones: 0
+
 # To enable FIPS mode on an OpenShift 4 cluster
 host_ocp4_installer_fips_enable: false
 

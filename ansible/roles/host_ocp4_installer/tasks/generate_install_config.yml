@@ -28,6 +28,12 @@
   ansible.builtin.include_role:
     name: agnosticd.cloud_provider_azure.installer_platform
 
+- name: Limit AWS installer network to reserved zones when opted in
+  when:
+  - cloud_provider == 'aws'
+  - host_ocp4_installer_aws_max_network_zones | default(0) | int > 0
+  ansible.builtin.include_tasks: limit_aws_network_zones.yml
+
 - name: Generate config install-config.yaml
   ansible.builtin.template:
     src: "{{ 'templates/install-config.yaml.j2' }}"
