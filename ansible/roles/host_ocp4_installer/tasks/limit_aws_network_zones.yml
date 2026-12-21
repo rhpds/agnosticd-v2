@@ -1,0 +1,54 @@
+---
+- name: Look up available AZs in the selected AWS region
+  delegate_to: localhost
+  become: false
+  environment:
+    AWS_ACCESS_KEY_ID: "{{ hostvars.localhost.aws_access_key_id }}"
+    AWS_SECRET_ACCESS_KEY: "{{ hostvars.localhost.aws_secret_access_key }}"
+  ansible.builtin.command:
+    argv:
+    - aws
+    - ec2
+    - describe-availability-zones
+    - --region
+    - "{{ aws_region_final | default(aws_region) }}"
+    - --filters
+    - Name=zone-type,Values=availability-zone
+    - Name=state,Values=available
+    - --query
+    - AvailabilityZones[].ZoneName
+    - --output
+    - json
+  changed_when: false
+  check_mode: false
+  register: r_host_ocp4_installer_aws_zones
+
+- name: Use reserved AZs if the default AWS network would exceed the zone budget
+  when: _available_zones | length > host_ocp4_installer_aws_max_network_zones | int
+  vars:
+    _available_zones: "{{ r_host_ocp4_installer_aws_zones.stdout | from_json }}"
+    _reservations: >-
+      {{ (hostvars.localhost.r_agnosticd_aws_capacity_reservation | default({})).reservations | default({}) }}
+    _control_plane_zones: >-
+      {{ _reservations | dict2items | selectattr('key', 'match', '^control_planes[0-9]*$')
+      | map(attribute='value.availability_zone') | unique | list }}
+    _compute_zones: >-
+      {{ _reservations | dict2items | selectattr('key', 'match', '^workers[0-9]*$')
+      | map(attribute='value.availability_zone') | unique | list }}
+    _reserved_zones: "{{ (_control_plane_zones + _compute_zones) | unique | list }}"
+  block:
+  - name: Validate the reserved AZs for the limited installer network
+    ansible.builtin.assert:
+      that:
+      - _control_plane_zones | length > 0
+      - _compute_zones | length > 0
+      - _reserved_zones | difference(_available_zones) | length == 0
+      - _reserved_zones | length <= host_ocp4_installer_aws_max_network_zones | int
+      fail_msg: >-
+        Cannot limit the OpenShift AWS network to {{ host_ocp4_installer_aws_max_network_zones }} AZs:
+        capacity reservations must specify available control-plane and compute AZs within that budget.
+
+  - name: Set explicit installer AZs for both machine pools
+    ansible.builtin.set_fact:
+      _host_ocp4_installer_control_plane_zones: "{{ _control_plane_zones }}"
+      _host_ocp4_installer_compute_zones: "{{ _compute_zones }}"

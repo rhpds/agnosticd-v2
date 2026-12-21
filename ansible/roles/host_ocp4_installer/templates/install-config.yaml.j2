@@ -17,7 +17,9 @@ controlPlane:
 {%   endif %}
     aws:
       type: {{ control_plane_instance_type | to_json }}
-{%   if hostvars.localhost.openshift_controlplane_aws_zones_odcr | default([]) | length > 0 %}
+{%   if _host_ocp4_installer_control_plane_zones is defined %}
+      zones: {{ _host_ocp4_installer_control_plane_zones | to_json }}
+{%   elif hostvars.localhost.openshift_controlplane_aws_zones_odcr | default([]) | length > 0 %}
       zones: {{ hostvars.localhost.openshift_controlplane_aws_zones_odcr | unique | to_json }}
 {%   endif %}
       rootVolume:
@@ -56,7 +58,9 @@ compute:
       rootVolume:
         type: {{ worker_storage_type | to_json }}
         size: {{ worker_storage_size | int }}
-{%   if openshift_machineset_aws_zones | default([]) | length > 0 %}
+{%   if _host_ocp4_installer_compute_zones is defined %}
+      zones: {{ _host_ocp4_installer_compute_zones | to_json }}
+{%   elif openshift_machineset_aws_zones | default([]) | length > 0 %}
       zones: {{ openshift_machineset_aws_zones | unique | to_json }}
 {%   elif hostvars.localhost.openshift_machineset_aws_zones_odcr | default([]) | length > 0 %}
       zones: {{ hostvars.localhost.openshift_machineset_aws_zones_odcr | unique | to_json }}
