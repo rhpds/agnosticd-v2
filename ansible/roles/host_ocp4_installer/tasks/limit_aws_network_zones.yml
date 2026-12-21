@@ -27,14 +27,14 @@
   when: _available_zones | length > host_ocp4_installer_aws_max_network_zones | int
   vars:
     _available_zones: "{{ r_host_ocp4_installer_aws_zones.stdout | from_json }}"
-    _reservations: >-
-      {{ (hostvars.localhost.r_agnosticd_aws_capacity_reservation | default({})).reservations | default({}) }}
+    _zone_map: >-
+      {{ lookup('agnosticd.core.agnosticd_user_data', 'openshift_installer_odcr_zone_map') | default({}, true) }}
     _control_plane_zones: >-
-      {{ _reservations | dict2items | selectattr('key', 'match', '^control_planes[0-9]*$')
-      | map(attribute='value.availability_zone') | unique | list }}
+      {{ _zone_map | dict2items | selectattr('key', 'match', '^control_planes?[0-9]*$')
+      | map(attribute='value') | unique | list }}
     _compute_zones: >-
-      {{ _reservations | dict2items | selectattr('key', 'match', '^workers[0-9]*$')
-      | map(attribute='value.availability_zone') | unique | list }}
+      {{ _zone_map | dict2items | selectattr('key', 'match', '^workers[0-9]*$')
+      | map(attribute='value') | unique | list }}
     _reserved_zones: "{{ (_control_plane_zones + _compute_zones) | unique | list }}"
   block:
   - name: Validate the reserved AZs for the limited installer network
@@ -46,7 +46,8 @@
       - _reserved_zones | length <= host_ocp4_installer_aws_max_network_zones | int
       fail_msg: >-
         Cannot limit the OpenShift AWS network to {{ host_ocp4_installer_aws_max_network_zones }} AZs:
-        capacity reservations must specify available control-plane and compute AZs within that budget.
+        this option requires saved ODCR placement for both control-plane and compute groups
+        in available AZs within the budget. Do not enable it on non-ODCR deployments.
 
   - name: Set explicit installer AZs for both machine pools
     ansible.builtin.set_fact:
