@@ -193,9 +193,8 @@ rosa_version_base: "openshift-v4.20"
 
 # ROSA CLI version and download URL
 rosa_installer_version: latest
-# rosa_installer_version: "1.2.53"
 rosa_installer_url: >-
-  https://mirror.openshift.com/pub/openshift-v4/x86_64/clients/rosa/{{ rosa_installer_version }}/rosa-linux.tar.gz
+  https://mirror.openshift.com/pub/cgw/rosa/{{ rosa_installer_version }}/rosa-linux.tar.gz
 
 # Set up cluster-admin user on the cluster
 rosa_setup_cluster_admin: true
@@ -203,14 +202,14 @@ rosa_setup_cluster_admin: true
 # Log cluster-admin into OpenShift on bastion (creates .kube/config)
 rosa_setup_cluster_admin_login: false
 
-# Terraform for ROSA networking
-rosa_terraform_version: "1.15.3"
-rosa_terraform_url: >-
-  https://releases.hashicorp.com/terraform/{{ rosa_terraform_version }}/terraform_{{ rosa_terraform_version }}_linux_amd64.zip
-rosa_terraform_repo: https://github.com/openshift-cs/terraform-vpc-example
-rosa_terraform_repo_branch: main
+# Channel group for version resolution and the ROSA HCP registry module
+rosa_channel_group: stable
 
-# AWS billing account ID (required for ROSA, comes from sandbox)
+# Terraform binary used on the provisioner when terraform is not on PATH.
+# files/terraform/hcp pins terraform-redhat/rosa-hcp/rhcs.
+rosa_terraform_version: "1.17.3"
+
+# AWS billing account ID. Leave unset when the OCM organization has no linked billing account.
 # aws_billing_account_id: ""
 
 # Networking CIDRs (empty = use ROSA defaults)

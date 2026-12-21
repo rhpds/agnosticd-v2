@@ -2,8 +2,7 @@
 - name: Download OpenShift client
   ansible.builtin.get_url:
     url: >-
-      {{ ocp4_tools_root_url }}/ocp/stable-{{ _rosa_ocp_cli_version
-        | regex_replace('^(\d+\.\d+).*$', '\1') }}/openshift-client-linux.tar.gz
+      {{ ocp4_tools_root_url }}/ocp/{{ _rosa_ocp_cli_version }}/openshift-client-linux.tar.gz
     dest: /tmp/openshift-client-linux.tar.gz
 
 - name: Install OpenShift client
@@ -27,3 +26,16 @@
   ansible.builtin.shell:
     cmd: /usr/local/bin/oc completion bash >/etc/bash_completion.d/oc
   changed_when: true
+
+- name: Put /usr/local/bin on the PATH for login shells
+  become: true
+  ansible.builtin.copy:
+    dest: /etc/profile.d/agnosticd-local-bin.sh
+    mode: "0644"
+    content: |
+      # ROSA, AWS, and OpenShift CLIs install into /usr/local/bin.
+      case ":${PATH}:" in
+        *:/usr/local/bin:*) ;;
+        *) PATH="/usr/local/bin:${PATH}" ;;
+      esac
+      export PATH

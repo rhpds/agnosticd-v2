@@ -1,13 +1,35 @@
 ---
-- name: Install Terraform
-  become: true
-  ansible.builtin.unarchive:
-    src: "{{ rosa_terraform_url }}"
-    remote_src: true
-    dest: /usr/local/bin
-    mode: ug=rwx,o=rx
-    owner: root
-  retries: 10
-  register: r_terraform
-  until: r_terraform is success
-  delay: 30
+- name: Locate Terraform on the provisioner
+  ansible.builtin.shell: command -v terraform
+  args:
+    executable: /bin/bash
+  register: r_terraform_which
+  changed_when: false
+  failed_when: false
+  delegate_to: localhost
+
+- name: Detect provisioner OS and architecture
+  when: r_terraform_which.rc != 0
+  ansible.builtin.command: uname -sm
+  register: r_uname
+  changed_when: false
+  delegate_to: localhost
+
+- name: Install Terraform on the provisioner
+  when: r_terraform_which.rc != 0
+  ansible.builtin.shell: |
+    set -euo pipefail
+    os="{{ 'darwin' if 'Darwin' in r_uname.stdout else 'linux' }}"
+    arch="{{ 'arm64' if 'arm64' in r_uname.stdout or 'aarch64' in r_uname.stdout else 'amd64' }}"
+    mkdir -p "{{ output_dir }}/bin"
+    curl -fsSL -o "{{ output_dir }}/bin/terraform.zip" \
+      "https://releases.hashicorp.com/terraform/{{ rosa_terraform_version }}/terraform_{{ rosa_terraform_version }}_${os}_${arch}.zip"
+    unzip -o "{{ output_dir }}/bin/terraform.zip" -d "{{ output_dir }}/bin"
+    chmod 755 "{{ output_dir }}/bin/terraform"
+  args:
+    executable: /bin/bash
+  delegate_to: localhost
+
+- name: Set Terraform binary path
+  ansible.builtin.set_fact:
+    _terraform_bin: "{{ r_terraform_which.stdout if r_terraform_which.rc == 0 else output_dir + '/bin/terraform' }}"

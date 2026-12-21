@@ -1,0 +1,48 @@
+---
+- name: Ensure Terraform is available on the provisioner
+  ansible.builtin.include_role:
+    name: host_ocp4_rosa_install
+    tasks_from: install_terraform.yml
+
+- name: Set the Terraform environment
+  ansible.builtin.set_fact:
+    _rosa_tf_env:
+      RHCS_TOKEN: "{{ rosa_token }}"
+      AWS_ACCESS_KEY_ID: "{{ aws_access_key_id }}"
+      AWS_SECRET_ACCESS_KEY: "{{ aws_secret_access_key }}"
+      AWS_DEFAULT_REGION: "{{ aws_region }}"
+      TF_IN_AUTOMATION: "1"
+      TF_INPUT: "0"
+
+- name: Initialize Terraform
+  block:
+  - name: Run terraform init
+    ansible.builtin.command:
+      cmd: "{{ _terraform_bin }} init -input=false"
+      chdir: "{{ output_dir }}/terraform-hcp/hcp"
+    environment: "{{ _rosa_tf_env }}"
+  rescue:
+  - name: Drop a provider cache built on another machine
+    ansible.builtin.file:
+      path: "{{ item }}"
+      state: absent
+    loop:
+    - "{{ output_dir }}/terraform-hcp/hcp/.terraform"
+    - "{{ output_dir }}/terraform-hcp/hcp/.terraform.lock.hcl"
+
+  - name: Run terraform init after clearing the provider cache
+    ansible.builtin.command:
+      cmd: "{{ _terraform_bin }} init -input=false"
+      chdir: "{{ output_dir }}/terraform-hcp/hcp"
+    environment: "{{ _rosa_tf_env }}"
+
+- name: Run Terraform destroy
+  ansible.builtin.command:
+    cmd: "{{ _terraform_bin }} destroy -input=false -auto-approve"
+    chdir: "{{ output_dir }}/terraform-hcp/hcp"
+  environment: "{{ _rosa_tf_env }}"
+  register: r_output_destroy
+
+- name: Print Terraform destroy output
+  ansible.builtin.debug:
+    msg: "{{ r_output_destroy.stdout_lines | default([]) }}"
