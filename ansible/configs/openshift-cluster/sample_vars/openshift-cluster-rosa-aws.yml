@@ -54,6 +54,17 @@ rosa_setup_cluster_admin_login: true
 bastion_setup_student_user: true
 bastion_student_user_name: rosa
 
+# Bastion on RHEL-10-GOLD-latest (AWS default): OpenJDK 21 in AppStream; JDK 17 was removed in RHEL 10.
+install_common_packages: true
+host_common_packages_extra:
+- ansible-core
+- java-21-openjdk-devel
+- maven
+- podman
+- python3-devel
+- systemd-container
+- tzdata-java
+
 # ROSA only needs a bastion - no control plane or worker instances
 agnosticd_aws_capacity_reservation_enable: false
 control_plane_instance_count: 0
